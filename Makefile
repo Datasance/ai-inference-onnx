@@ -31,13 +31,15 @@ fmt: ## Format the engine module, the dashboard module, and licensegen
 vet: ## Run go vet on the engine module, then the dashboard module
 	go vet ./...
 	cd dashboard && go vet ./...
-
+# Download golangci-lint when the binary is absent or not GOLANGCI_LINT_VERSION.
 # Download golangci-lint when the pinned binary is absent.
+.PHONY: $(GOLANGCI_LINT)
 $(GOLANGCI_LINT):
-	@echo "Installing golangci-lint $(GOLANGCI_LINT_VERSION) into $(GOBIN)..."
-	@curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh \
-		| sh -s -- -b $(GOBIN) $(GOLANGCI_LINT_VERSION)
-	@echo "golangci-lint $(GOLANGCI_LINT_VERSION) installed"
+	@if [ "$$($(GOLANGCI_LINT) version --short 2>/dev/null)" != "$(GOLANGCI_LINT_VERSION:v%=%)" ]; then \
+		echo "Installing golangci-lint $(GOLANGCI_LINT_VERSION) -> $(GOBIN)..."; \
+		curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh \
+			| sh -s -- -b $(GOBIN) $(GOLANGCI_LINT_VERSION); \
+	fi
 
 install-lint: $(GOLANGCI_LINT) ## Install golangci-lint at the pinned version
 	@$(GOLANGCI_LINT) version
@@ -51,18 +53,14 @@ lint-fix: $(GOLANGCI_LINT) ## Run golangci-lint and apply fixes on both modules
 	cd dashboard && $(GOLANGCI_LINT) run --config ../.golangci.yaml --fix
 
 security-code: ## Run gosec on the engine module, then the dashboard module
-	@if ! command -v gosec >/dev/null 2>&1; then \
-		echo "Installing gosec $(GOSEC_VERSION)..."; \
-		go install github.com/securego/gosec/v2/cmd/gosec@$(GOSEC_VERSION); \
-	fi
+	@echo "Installing gosec $(GOSEC_VERSION) with $$(go env GOVERSION)..."
+	@go install github.com/securego/gosec/v2/cmd/gosec@$(GOSEC_VERSION)
 	gosec -exclude-dir=.cursor -exclude-dir=dashboard -exclude-dir=licensegen ./...
 	cd dashboard && gosec ./...
 
 vulncheck: ## Scan both modules, then verify module checksums
-	@if ! command -v govulncheck >/dev/null 2>&1; then \
-		echo "Installing govulncheck $(GOVULNCHECK_VERSION)..."; \
-		go install golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION); \
-	fi
+	@echo "Installing govulncheck $(GOVULNCHECK_VERSION) with $$(go env GOVERSION)..."
+	@go install golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
 	chmod +x scripts/vulncheck.sh
 	scripts/vulncheck.sh
 	go mod verify
